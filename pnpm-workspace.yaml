@@ -1,0 +1,8 @@
+packages: []
+allowBuilds:
+  '@prisma/engines': true
+  esbuild: true
+  prisma: true
+overrides:
+  effect: 3.22.1
+  rollup: npm:@rollup/wasm-node@4.69.3

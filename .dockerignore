@@ -1,0 +1,16 @@
+node_modules
+dist
+coverage
+.git
+.env
+.env.*
+!.env.example
+*.log
+*.pdf
+prototipo-*.png
+backups
+*.dump
+*.sql
+.DS_Store
+
+!prisma/migrations/**/migration.sql

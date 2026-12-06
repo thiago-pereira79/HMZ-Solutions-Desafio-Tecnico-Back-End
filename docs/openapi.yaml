@@ -1,0 +1,297 @@
+openapi: 3.1.0
+info:
+  title: HMZ Solutions — Desafio Técnico Back-End
+  version: 1.0.0
+  description: API demonstrativa própria com autenticação administrativa e catálogo persistido em PostgreSQL.
+servers:
+  - url: http://localhost:3000
+    description: Execução local
+tags:
+  - name: Autenticação
+  - name: Usuários
+paths:
+  /api/login:
+    post:
+      tags: [Autenticação]
+      operationId: loginAdmin
+      summary: Autentica uma conta administradora
+      description: A senha é verificada com Argon2id. Contas USER recebem a mesma resposta genérica de credenciais inválidas.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginInput'
+            example:
+              email: admin@example.test
+              password: Admin-HMZ-Demo-2026!
+      responses:
+        '200':
+          description: Autenticação concluída.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+              example:
+                token: eyJhbGciOiJIUzI1NiJ9...
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: Credenciais inválidas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/users:
+    get:
+      tags: [Usuários]
+      operationId: listUsers
+      summary: Lista usuários do catálogo administrável
+      description: Requer perfil ADMIN. Inclui as 13 contas seedadas, inclusive a conta administrativa protegida. Ordena pelo id crescente.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          description: Página começando em 1. Padrão 1.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
+        - name: per_page
+          in: query
+          description: Itens por página. Padrão 5; máximo 100. Valores 5, 10 e 25 são compatíveis com o protótipo.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 5
+      responses:
+        '200':
+          description: Página consultada, inclusive quando vazia.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserList'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/users/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Identificador inteiro positivo.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+    get:
+      tags: [Usuários]
+      operationId: getUser
+      summary: Consulta usuário pelo identificador
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Usuário encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserEnvelope'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Usuários]
+      operationId: updateUser
+      summary: Atualiza campos públicos de um usuário
+      description: Aceita atualização parcial do conjunto permitido para compatibilidade com o contrato demonstrativo. Campos omitidos permanecem iguais.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserInput'
+            example:
+              first_name: Ana
+              email: ana@example.test
+      responses:
+        '200':
+          description: Campos persistidos no PostgreSQL.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserEnvelope'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: O endereço de e-mail já pertence a outro usuário.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags: [Usuários]
+      operationId: deleteUser
+      summary: Exclui usuário do catálogo
+      description: Exclusão física. A própria conta autenticada e a conta administrativa principal protegida não podem ser excluídas.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Usuário excluído, sem corpo de resposta.
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token HS256 de curta duração; conta e perfil são revalidados no PostgreSQL em cada chamada.
+  schemas:
+    LoginInput:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 1
+          maxLength: 200
+    LoginResponse:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+    User:
+      type: object
+      required: [id, email, first_name, last_name, avatar]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+        email:
+          type: string
+          format: email
+        first_name:
+          type: string
+        last_name:
+          type: string
+        avatar:
+          type: [string, 'null']
+          format: uri
+    UserEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/User'
+    UserList:
+      type: object
+      required: [page, per_page, total, total_pages, data]
+      properties:
+        page:
+          type: integer
+        per_page:
+          type: integer
+        total:
+          type: integer
+        total_pages:
+          type: integer
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+    UpdateUserInput:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        last_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          format: email
+        avatar:
+          type: [string, 'null']
+          format: uri
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+  responses:
+    ValidationError:
+      description: Entrada inválida ou JSON malformado.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Token ausente, inválido ou expirado.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Perfil insuficiente ou operação protegida.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Usuário não encontrado.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    RateLimited:
+      description: Limite de login excedido.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
